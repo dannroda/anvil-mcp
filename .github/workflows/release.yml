@@ -1,0 +1,81 @@
+name: Release
+
+# A mano, desde Actions → Release → Run workflow: sube la versión en plugin.cfg y common/version.cfg,
+# pasa la sección Unreleased de CHANGELOG.md (en inglés) a la versión nueva, lo commitea con el tag
+# vX.Y.Z y publica el release con anvil-mcp-vX.Y.Z.zip y esa sección como notas. Los tests corren en
+# forge-agent, donde este repo es el submódulo addons/anvil_mcp: probá ahí el commit antes de sacarlo.
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "patch, minor, major or an exact version (X.Y.Z)"
+        required: true
+        default: patch
+      prerelease:
+        description: "Mark as a pre-release"
+        type: boolean
+        default: false
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Bump version
+        id: version
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          CURRENT=$(sed -n 's/^version="\([0-9]*\.[0-9]*\.[0-9]*\)"$/\1/p' plugin.cfg)
+          MAJOR=${CURRENT%%.*}; REST=${CURRENT#*.}; MINOR=${REST%%.*}; PATCH=${REST#*.}
+          case "$BUMP" in
+            patch) NEXT="$MAJOR.$MINOR.$((PATCH + 1))" ;;
+            minor) NEXT="$MAJOR.$((MINOR + 1)).0" ;;
+            major) NEXT="$((MAJOR + 1)).0.0" ;;
+            *) echo "$BUMP" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "expected patch, minor, major or X.Y.Z, got '$BUMP'" >&2; exit 1; }; NEXT="$BUMP" ;;
+          esac
+          if git rev-parse -q --verify "refs/tags/v$NEXT" >/dev/null; then
+            echo "tag v$NEXT already exists" >&2
+            exit 1
+          fi
+          for FILE in plugin.cfg common/version.cfg; do
+            sed -i "s/^version=\"[0-9.]*\"$/version=\"$NEXT\"/" "$FILE"
+          done
+          echo "version=$NEXT" >> "$GITHUB_OUTPUT"
+
+      - name: Release notes
+        run: |
+          python3 .github/scripts/changelog.py notes > notes.md
+          cat notes.md
+          python3 .github/scripts/changelog.py release "${{ steps.version.outputs.version }}"
+
+      - name: Commit and tag
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Release v${{ steps.version.outputs.version }}"
+          git tag "v${{ steps.version.outputs.version }}"
+          git push origin main "v${{ steps.version.outputs.version }}"
+
+      - name: Package
+        run: python3 .github/scripts/package.py "${{ steps.version.outputs.version }}" "anvil-mcp-v${{ steps.version.outputs.version }}.zip"
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v${{ steps.version.outputs.version }}" \
+            "anvil-mcp-v${{ steps.version.outputs.version }}.zip" \
+            --title "AnvilMcp v${{ steps.version.outputs.version }}" \
+            --notes-file notes.md \
+            ${{ inputs.prerelease && '--prerelease' || '' }}

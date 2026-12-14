@@ -1,0 +1,10 @@
+# Changelog
+
+AnvilMcp's changes. Up to 0.6.7, AnvilMcp was released together with ForgeAgent: those changes are in [ForgeAgent's changelog](https://github.com/dannroda/forge-agent/blob/main/CHANGELOG.md).
+
+## [Unreleased]
+
+### Changed
+
+- **AnvilMcp has its own repository**, [dannroda/anvil-mcp](https://github.com/dannroda/anvil-mcp), and its own releases (`anvil-mcp-vX.Y.Z.zip`). The releases from 0.5.0 to 0.6.7 are here too, with the same files.
+- **The library shared with ForgeAgent is now inside AnvilMcp**, in `addons/anvil_mcp/common/` (it was `addons/forge_anvil_common/`). Removing AnvilMcp now leaves no stray folder behind. On startup, AnvilMcp deletes the old folder, unless godot-manager tracks it.
