@@ -1,6 +1,6 @@
-**English** · [Español](README.es.md)
+<img src="docs/images/banner-en.svg" alt="AnvilMcp: the Godot editor's tools for any MCP agent" width="100%">
 
-# AnvilMcp
+**English** · [Español](README.es.md)
 
 AnvilMcp is a Godot 4 editor plugin that runs the `godot` MCP server: it gives any agent that speaks [MCP](https://modelcontextprotocol.io) the editor's own tools. With them, an agent can read and edit scenes and scripts (each change one undo step), run the game with simulated input and look at captured frames, read errors, run tests and playtest regressions, debug with breakpoints, import 3D models, bake and export.
 
