@@ -4,6 +4,8 @@ AnvilMcp's changes. Up to 0.6.7, AnvilMcp was released together with ForgeAgent:
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-14
+
 ### Changed
 
 - **AnvilMcp has its own repository**, [dannroda/anvil-mcp](https://github.com/dannroda/anvil-mcp), and its own releases (`anvil-mcp-vX.Y.Z.zip`). The releases from 0.5.0 to 0.6.7 are here too, with the same files.
