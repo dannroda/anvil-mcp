@@ -28,6 +28,7 @@ const PROJECT_SETTINGS: Array = [
 	["anvil_mcp/tools/max_output_chars", 20000, PROPERTY_HINT_RANGE, "1000,200000,1000"],
 	["anvil_mcp/tools/max_image_side", 1280, PROPERTY_HINT_RANGE, "256,4096,16"],
 	["anvil_mcp/tools/compact_list", true, PROPERTY_HINT_NONE, ""],
+	["anvil_mcp/tools/code_mode", false, PROPERTY_HINT_NONE, ""],
 	["anvil_mcp/tools/project_tools_dir", "res://agent_tools", PROPERTY_HINT_DIR, ""],
 	["anvil_mcp/playtest/on_manual_runs", false, PROPERTY_HINT_NONE, ""],
 ]
@@ -68,6 +69,7 @@ func _enter_tree() -> void:
 	anvil.max_output_chars = int(ProjectSettings.get_setting("anvil_mcp/tools/max_output_chars"))
 	anvil.max_image_side = int(ProjectSettings.get_setting("anvil_mcp/tools/max_image_side"))
 	anvil.compact = bool(ProjectSettings.get_setting("anvil_mcp/tools/compact_list"))
+	anvil.code_mode = bool(ProjectSettings.get_setting("anvil_mcp/tools/code_mode"))
 	anvil.project_tools_dir = str(ProjectSettings.get_setting("anvil_mcp/tools/project_tools_dir"))
 	anvil.is_approved = func(key: String) -> bool:
 		var approved: Variant = EditorInterface.get_editor_settings().get_setting(KEY_APPROVED) if EditorInterface.get_editor_settings().has_setting(KEY_APPROVED) else {}

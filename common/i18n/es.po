@@ -1988,6 +1988,18 @@ msgstr "Lista de tools compacta: el agente encuentra las tools godot extra con g
 msgid "The tool list keeps reading, scene editing and running the game; tilemaps, animation, resources, files, project settings, API docs and the live game go through godot.methods and godot.run. Saves context on every turn. Applies from the next session."
 msgstr "La lista de tools mantiene lectura, edición de escenas y correr el juego; tilemaps, animación, recursos, archivos, settings del proyecto, la documentación de la API y el juego en vivo van por godot.methods y godot.run. Ahorra contexto en cada turno. Vale desde la próxima sesión."
 
+msgid "Code execution: the agent writes code that calls the godot tools"
+msgstr "Ejecución por código: el agente escribe código que llama a las tools godot"
+
+msgid "The tool list has only godot.execute and godot.methods. The agent sends a short, restricted GDScript snippet that calls the tools and gets back only what it prints and returns, so long chains of calls don't fill its context. Each tool still asks for its own permission. Applies from the next session."
+msgstr "La lista de tools trae solo godot.execute y godot.methods. El agente manda un fragmento corto de GDScript restringido que llama a las tools y le vuelve solo lo que imprime y devuelve, así las cadenas largas de llamadas no le llenan el contexto. Cada tool sigue pidiendo su propio permiso. Vale desde la próxima sesión."
+
+msgid "Run code"
+msgstr "Correr código"
+
+msgid "Runs a short code snippet that calls several godot tools and returns only its result"
+msgstr "Corre un fragmento corto de código que llama a varias tools godot y devuelve solo su resultado"
+
 msgid "Auto"
 msgstr "Auto"
 

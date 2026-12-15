@@ -4,6 +4,10 @@ AnvilMcp's changes. Up to 0.6.7, AnvilMcp was released together with ForgeAgent:
 
 ## [Unreleased]
 
+### Added
+
+- **Code execution** (`godot.execute`): the agent sends a short, restricted GDScript snippet that calls the godot tools as functions (`godot.scene_tree({…})`), loops over their results and gets back only what it prints and returns. Each call keeps its own permission. With the new `anvil_mcp/tools/code_mode` setting the tool list has only `godot.execute` and `godot.methods`.
+
 ## [0.7.0] - 2026-12-14
 
 ### Changed

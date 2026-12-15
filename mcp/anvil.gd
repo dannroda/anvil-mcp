@@ -37,6 +37,7 @@ const RunTools := preload("tools/run_tools.gd")
 const ProfileTools := preload("tools/profile_tools.gd")
 const TestTools := preload("tools/test_tools.gd")
 const BatchTools := preload("tools/batch_tools.gd")
+const ExecuteTools := preload("tools/execute_tools.gd")
 const AssetStore := preload("res://addons/anvil_mcp/common/core/asset_store.gd")
 const PlaytestDebugger := preload("res://addons/anvil_mcp/common/playtest/playtest_debugger.gd")
 const PlaytestAutoload := preload("res://addons/anvil_mcp/common/playtest/playtest_autoload.gd")
@@ -113,6 +114,12 @@ var port: int = 0
 var max_output_chars: int = 0
 var max_image_side: int = 0
 var compact: bool = false
+## Ejecución por código: tools/list con solo godot.execute y godot.methods. Se cambia en caliente.
+var code_mode: bool = false:
+	set(value):
+		code_mode = value
+		if registry:
+			registry.code_mode = value
 var project_tools_dir: String = ""
 ## Callable(key: String) -> bool: el comando o la tool del proyecto está aprobada en esta máquina.
 var is_approved: Callable = func(_key: String) -> bool: return false
@@ -181,7 +188,7 @@ func start() -> void:
 	AddonVersion.warn_if_mismatched("AnvilMcp", "res://addons/anvil_mcp/plugin.cfg", EditorInterface.get_editor_toaster().push_toast.bind(EditorToaster.SEVERITY_WARNING))
 	offline = OFFLINE_ARG in OS.get_cmdline_user_args()
 	_own_defaults = {"turn_checks": turn_checks, "playtest_on_manual_runs": playtest_on_manual_runs, "is_approved": is_approved,
-		"max_output_chars": max_output_chars, "max_image_side": max_image_side, "compact": compact, "project_tools_dir": project_tools_dir}
+		"max_output_chars": max_output_chars, "max_image_side": max_image_side, "compact": compact, "code_mode": code_mode, "project_tools_dir": project_tools_dir}
 	PlaytestAutoload.remove_orphan(_plugin)
 	debugger = PlaytestDebugger.new()
 	# El juego ya leyó project.godot cuando su sesión de debug arranca: el autoload se quita ahí.
@@ -199,6 +206,7 @@ func start() -> void:
 	registry.max_output_chars = max_output_chars
 	registry.max_image_side = max_image_side
 	registry.compact = compact
+	registry.code_mode = code_mode
 	registry.session_authorizer = _authorize
 	registry.guard = _guard
 	registry.precheck = func(caller: String, tool_name: String, args: Dictionary = {}) -> String:
@@ -309,6 +317,9 @@ func _register_tools() -> void:
 	_batch_tools = BatchTools.new()
 	_batch_tools.registry_provider = _batch_registry
 	registry.register_provider(_batch_tools)
+	var execute_tools := ExecuteTools.new()
+	execute_tools.registry_provider = _batch_registry
+	registry.register_provider(execute_tools)
 	_register_game_tools()
 
 
@@ -433,6 +444,7 @@ func release_client() -> void:
 	playtest_on_manual_runs = _own_defaults.playtest_on_manual_runs
 	is_approved = _own_defaults.is_approved
 	configure(_own_defaults.max_output_chars, _own_defaults.max_image_side, _own_defaults.compact, _own_defaults.project_tools_dir)
+	code_mode = _own_defaults.code_mode
 
 
 ## VERSION, para el cliente que no puede leer la constante (no hace preload de este archivo).

@@ -30,6 +30,7 @@ const NEW_ERRORS_SHOWN := 5
 const ENVELOPED_BLOCK := "_enveloped"
 const METHODS_TOOL := "methods"
 const RUN_TOOL := "run"
+const EXECUTE_TOOL := "execute"
 ## Categoría de las tools propias del proyecto (m11-46) en el catálogo.
 const PROJECT_CATEGORY := "agent_tools"
 
@@ -62,6 +63,9 @@ var max_output_chars: int = 20000
 var max_image_side: int = 1280
 ## tools/list solo con el núcleo, más `methods` y `run` para las extendidas.
 var compact: bool = false
+## Ejecución por código: tools/list trae solo godot.execute (con las firmas del núcleo en su
+## descripción) y godot.methods. Llamar las demás por su nombre sigue funcionando.
+var code_mode: bool = false
 ## Errores nuevos en cada respuesta (m14-02): `() -> int`, la marca actual del ErrorCollector, y
 ## `(since: int) -> Array[Dictionary]`, sus entradas desde ahí. Sin asignar, no se avisa.
 var error_mark: Callable
@@ -184,6 +188,8 @@ func names() -> PackedStringArray:
 ## Resultado de tools/list.
 func list() -> Array:
 	sync_project_tools()
+	if code_mode and _tools.has(EXECUTE_TOOL):
+		return [_execute_listing(), _methods_tool().to_mcp()]
 	var result: Array = []
 	for tool_name: String in _order:
 		if not (compact and _extended.has(tool_name)) and not tool_name in _project_names:
@@ -270,7 +276,9 @@ func run_for_user(tool_name: String, args: Dictionary) -> String:
 
 
 ## Ejecuta una tool y devuelve siempre un resultado MCP `{content, isError}`.
-func call_tool(tool_name: String, args: Variant, caller: String = "") -> Dictionary:
+## `for_code` (godot.execute): el texto sale sin sobres ni tope y lo del harness (reglas, aviso de loop)
+## en bloques marcados con ENVELOPED_BLOCK; los errores nuevos los avisa la llamada a execute.
+func call_tool(tool_name: String, args: Variant, caller: String = "", for_code: bool = false) -> Dictionary:
 	var started := Time.get_ticks_msec()
 	var result: Dictionary
 	if tool_name in [METHODS_TOOL, RUN_TOOL] or not _tools.has(tool_name):
@@ -324,23 +332,32 @@ func call_tool(tool_name: String, args: Variant, caller: String = "") -> Diction
 	# Antes de los avisos de errores y de las reglas: lo que cambia solo no cuenta como progreso.
 	var seen := _observe_loop(caller, tool.name, note_args, result) if tool != null else {}
 	if error_mark.is_valid():
-		if not tool_name in REPORTS_ERRORS:
+		if not tool_name in REPORTS_ERRORS and not for_code:
 			result = _with_new_errors(result, errors_since.call(error_mark_before))
 		_error_marks[caller] = error_mark.call()
-	result = _limit(sealed(result, tool))
+	if not for_code:
+		result = _limit(sealed(result, tool))
 	if result_note.is_valid() and tool != null and not result.get("isError", false):
 		var note := str(result_note.call(caller, tool.name, note_args))
 		if not note.is_empty():
 			result = result.duplicate()
-			result["content"] = (result.get("content", []) as Array) + [{"type": "text", "text": note}]
+			result["content"] = (result.get("content", []) as Array) + [_harness_block(note, for_code)]
 	if int(seen.get("repeats", 1)) >= LOOP_WARN_REPEATS:
 		result = result.duplicate()
 		var plural := "s" if int(seen.period) > 1 else ""
-		result["content"] = (result.get("content", []) as Array) + [{"type": "text", "text": LOOP_WARNING % [plural, seen.tools, seen.repeats]}]
+		result["content"] = (result.get("content", []) as Array) + [_harness_block(LOOP_WARNING % [plural, seen.tools, seen.repeats], for_code)]
 		if int(seen.repeats) == LOOP_WARN_REPEATS:
 			tool_loop.emit(caller, seen)
 	_log_call(tool_name, args, result, Time.get_ticks_msec() - started)
 	return result
+
+
+## Un texto del harness al final de un resultado; para el código, marcado para que no lo lea como datos.
+static func _harness_block(text: String, for_code: bool) -> Dictionary:
+	var block := {"type": "text", "text": text}
+	if for_code:
+		block[ENVELOPED_BLOCK] = true
+	return block
 
 
 ## Anota la llamada en el detector de la sesión; {} si la tool la vigila otro.
@@ -417,7 +434,7 @@ func is_builtin(tool_name: String) -> bool:
 
 func _methods_tool() -> McpTool:
 	return McpTool.create(METHODS_TOOL, "read",
-		"Lists the extra godot methods that are not in your tool list (tilemaps, animation, resources, moving files, project settings and input actions, Godot API docs, the running game, script profiling…): one line each. Call them with godot.run. Pass `method` to see its full description and parameters, or `query` to filter.",
+		"Lists the extra godot methods that are not in your tool list (tilemaps, animation, resources, moving files, project settings and input actions, Godot API docs, the running game, script profiling…): one line each. Call them %s. Pass `method` to see its full description and parameters, or `query` to filter." % ("inside godot.execute as godot.<method>({…})" if code_mode else "with godot.run"),
 		{"method": {"type": "string"}, "query": {"type": "string"}}, [], Callable()) as McpTool
 
 
@@ -437,7 +454,7 @@ func _methods(args: Dictionary) -> Dictionary:
 		if tool == null:
 			return McpTool.error(_not_loaded(wanted, "There is no method '%s'. godot.methods without arguments lists them." % wanted))
 		var lines: PackedStringArray = ["%s (permission group %s)" % [tool.name, tool.group], tool.full_description(), "Parameters (JSON schema):", JSON.stringify(tool.input_schema)]
-		lines.append("Call: godot.run with {\"method\": \"%s\", \"params\": {…}}." % tool.name)
+		lines.append("Call: godot.%s({…}) inside godot.execute." % tool.name if code_mode else "Call: godot.run with {\"method\": \"%s\", \"params\": {…}}." % tool.name)
 		return McpTool.text("\n".join(lines))
 	var query := (str(args.get("query", "")) if args.get("query") != null else "").to_lower()
 	var lines: PackedStringArray = []
@@ -447,19 +464,35 @@ func _methods(args: Dictionary) -> Dictionary:
 		var tool: McpTool = _tools[tool_name]
 		if not query.is_empty() and not tool_name.contains(query) and not tool.description.to_lower().contains(query):
 			continue
-		var params: PackedStringArray = []
-		var required: Array = tool.input_schema.get("required", [])
-		for param: String in (tool.input_schema.get("properties", {}) as Dictionary):
-			params.append(param if param in required else param + "?")
-		var mark := " [project tool]" if tool_name in _project_names else ""
-		lines.append("- %s(%s)%s: %s" % [tool_name, ", ".join(params), mark, _first_sentence(tool.description)])
+		lines.append(_signature(tool))
 	for entry: Dictionary in project_tools.call(&"entries") if project_tools != null else []:
 		if entry.state == "held" and (query.is_empty() or str(entry.name).contains(query)):
 			lines.append("- %s [project tool, %s]" % [entry.name, HELD_NOTE])
 	if lines.is_empty():
 		return McpTool.text("No method matches '%s'." % query)
-	lines.insert(0, "Extra methods (call with godot.run {method, params}; godot.methods {method} shows the details):")
+	lines.insert(0, "Extra methods (%s; godot.methods {method} shows the details):" % ("call them inside godot.execute as godot.<method>({…})" if code_mode else "call with godot.run {method, params}"))
 	return McpTool.text("\n".join(lines))
+
+
+## Una línea por tool: «- name(param, optional?): primera oración».
+func _signature(tool: McpTool) -> String:
+	var params: PackedStringArray = []
+	var required: Array = tool.input_schema.get("required", [])
+	for param: String in (tool.input_schema.get("properties", {}) as Dictionary):
+		params.append(param if param in required else param + "?")
+	var mark := " [project tool]" if tool.name in _project_names else ""
+	return "- %s(%s)%s: %s" % [tool.name, ", ".join(params), mark, _first_sentence(tool.description)]
+
+
+## godot.execute para el modo código: su descripción con las firmas de las tools del núcleo.
+func _execute_listing() -> Dictionary:
+	var entry := (_tools[EXECUTE_TOOL] as McpTool).to_mcp()
+	var lines: PackedStringArray = [entry.description, "", "Tools (godot.methods lists the others and shows the parameters of any):"]
+	for tool_name: String in _order:
+		if not _extended.has(tool_name) and not tool_name in [EXECUTE_TOOL, "batch"]:
+			lines.append(_signature(_tools[tool_name]))
+	entry["description"] = "\n".join(lines)
+	return entry
 
 
 ## Por qué no está una tool del proyecto que no cargó (frenada o con error); si no es del proyecto, `fallback`.
