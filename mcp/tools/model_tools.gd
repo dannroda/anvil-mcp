@@ -57,7 +57,19 @@ func tools() -> Array:
 			"distance": {"type": "number", "description": "Orbit distance (default: far enough to fit it)"},
 		},
 		["path"], _preview_model)
-	return WriteTargets.declare([tool, preview], {
+	var capture := McpTool.create("capture_scene", ToolGroups.GROUP_READ,
+		"Renders any 2D, UI or 3D scene of the project off screen in its own SubViewport, with scripts stripped on the in-memory instance so no gameplay _ready() or @tool runs and the saved scene is never touched. Supports focusing specific nodes (`focus`), hiding nodes (`hide`), choosing the best 3D angle among candidates (`angles`), and composing multiple views into a contact sheet (`sheet`). Returns warnings if framing looks poor instead of hiding the image.",
+		{
+			"path": {"type": "string", "description": "res:// path of the .tscn/.scn scene"},
+			"focus": {"type": "array", "items": {"type": "string"}, "description": "Node paths or names to frame"},
+			"hide": {"type": "array", "items": {"type": "string"}, "description": "Node paths or names to hide in the capture"},
+			"angles": {"type": "integer", "minimum": 1, "maximum": CameraViews.MAX_ANGLES, "description": "Candidate/orbit views in 3D (default %d)" % ModelPreview.PREVIEW_DEFAULT_ANGLES},
+			"distance": {"type": "number", "description": "Orbit distance in 3D (default: fit bounding box)"},
+			"sheet": {"type": "boolean", "description": "Compose multiple 3D views into a single contact sheet image"},
+			"size": {"type": "array", "items": {"type": "integer"}, "description": "Capture cell size [width, height] (default [640, 480])"},
+		},
+		["path"], _capture_scene)
+	return WriteTargets.declare([tool, preview, capture], {
 		"import_model": func(args: Dictionary) -> PackedStringArray: return WriteTargets.keys(args, ["to"]),
 	})
 
@@ -295,3 +307,136 @@ func _preview_model(args: Dictionary) -> Dictionary:
 		content.append({"type": "text", "text": "%s (%dx%d)" % [shot.label, ModelPreview.PREVIEW_SIZE.x, ModelPreview.PREVIEW_SIZE.y]})
 		content.append({"type": "image", "mimeType": "image/png", "data": Marshalls.raw_to_base64(shot.png)})
 	return {"content": content, "isError": false}
+
+
+func _capture_scene(args: Dictionary) -> Dictionary:
+	var path := str(args.get("path", "")).strip_edges()
+	if not path.begins_with("res://") or not (path.ends_with(".tscn") or path.ends_with(".scn")):
+		return McpTool.error("`path` must be a res://…tscn or res://…scn scene.")
+	if not ResourceLoader.exists(path):
+		return McpTool.error("%s does not exist or has not been imported yet." % path)
+	var resource := ResourceLoader.load(path, "PackedScene")
+	if not resource is PackedScene:
+		return McpTool.error("%s could not be loaded as a PackedScene." % path)
+	var instance := (resource as PackedScene).instantiate()
+	if instance == null:
+		return McpTool.error("Could not instantiate %s." % path)
+	var stripped := ModelPreview.strip_scripts(instance)
+	var hide_list: Array = args.get("hide", []) if args.get("hide") is Array else []
+	var hidden := ModelPreview.hide_nodes(instance, hide_list) if not hide_list.is_empty() else 0
+	var focus_list: Array = args.get("focus", []) if args.get("focus") is Array else []
+	var size := ModelPreview.PREVIEW_SIZE
+	if args.get("size") is Array and args.size.size() >= 2:
+		size = Vector2i(clampi(int(args.size[0]), 128, 1280), clampi(int(args.size[1]), 128, 1280))
+	var host: Control = EditorAccess.editor().get_base_control()
+	if instance is Node3D:
+		return await _capture_scene_3d(host, path, instance as Node3D, focus_list, args, size, stripped, hidden)
+	return await _capture_scene_2d(host, path, instance, focus_list, size, stripped, hidden)
+
+
+func _capture_scene_3d(host: Control, path: String, root: Node3D, focus_list: Array, args: Dictionary, size: Vector2i, stripped: int, hidden: int) -> Dictionary:
+	var angles := clampi(int(args.get("angles", ModelPreview.PREVIEW_DEFAULT_ANGLES)), 1, CameraViews.MAX_ANGLES)
+	var distance := float(args.get("distance", -1.0))
+	var use_sheet := bool(args.get("sheet", false))
+	var world := ModelPreview.stage()
+	world.size = size
+	world.add_child(root)
+	host.add_child(world)
+	var targets := ModelPreview.find_nodes(root, focus_list) if not focus_list.is_empty() else []
+	var box := ModelPreview.box_for_nodes(root, targets)
+	var warnings: PackedStringArray = []
+	if box.size == Vector3.ZERO:
+		warnings.append("No visible 3D meshes found; using origin framing.")
+		box = AABB(Vector3(-1, -1, -1), Vector3(2, 2, 2))
+	var planned := ModelPreview.preview_views(box, angles, distance)
+	var lens := Camera3D.new()
+	lens.fov = 50.0
+	lens.near = planned.near
+	lens.far = planned.far
+	var aspect := float(size.x) / maxf(float(size.y), 1.0)
+	var best_idx := 0
+	var best_score := -1.0
+	for i in planned.views.size():
+		planned.views[i]["source"] = lens
+		var scored := ModelPreview.score_3d_view(planned.views[i].transform, lens.fov, aspect, box)
+		planned.views[i]["score"] = scored
+		if float(scored.score) > best_score:
+			best_score = float(scored.score)
+			best_idx = i
+	var shots: Variant = await CameraViews.render(host, planned, 0, world)
+	lens.free()
+	world.queue_free()
+	if shots is Dictionary:
+		return McpTool.error(str(shots.error))
+	var best_warn := str(planned.views[best_idx].score.get("warning", ""))
+	if not best_warn.is_empty():
+		warnings.append(best_warn)
+	var summary := "%s (3D, %d scripts stripped, %d nodes hidden, best view #%d of %d)" % [path, stripped, hidden, best_idx + 1, shots.size()]
+	if not warnings.is_empty():
+		summary += "\nWarning: " + " ".join(warnings)
+	var content: Array = [{"type": "text", "text": summary}]
+	if use_sheet and shots.size() > 1:
+		var imgs: Array[Image] = []
+		var labels: PackedStringArray = []
+		for i in shots.size():
+			var img := Image.new()
+			if img.load_png_from_buffer(shots[i].png) == OK:
+				imgs.append(img)
+				labels.append("#%d %s" % [i + 1, shots[i].label])
+		var sheet := ModelPreview.compose_sheet(imgs, 2)
+		if sheet != null:
+			content.append({"type": "text", "text": "Sheet (%dx%d): %s" % [sheet.get_width(), sheet.get_height(), " | ".join(labels)]})
+			content.append({"type": "image", "mimeType": "image/png", "data": Marshalls.raw_to_base64(sheet.save_png_to_buffer())})
+			return {"content": content, "isError": false}
+	for shot: Dictionary in shots:
+		content.append({"type": "text", "text": "%s (%dx%d)" % [shot.label, size.x, size.y]})
+		content.append({"type": "image", "mimeType": "image/png", "data": Marshalls.raw_to_base64(shot.png)})
+	return {"content": content, "isError": false}
+
+
+func _capture_scene_2d(host: Control, path: String, root: Node, focus_list: Array, size: Vector2i, stripped: int, hidden: int) -> Dictionary:
+	var viewport := SubViewport.new()
+	viewport.name = "CaptureScene2D"
+	viewport.size = size
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	viewport.transparent_bg = false
+	var bg := ColorRect.new()
+	bg.color = Color(0.14, 0.15, 0.18)
+	bg.size = Vector2(size)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	viewport.add_child(bg)
+	viewport.add_child(root)
+	host.add_child(viewport)
+	var tree := Engine.get_main_loop() as SceneTree
+	await tree.process_frame
+	var targets := ModelPreview.find_nodes(root, focus_list) if not focus_list.is_empty() else []
+	var rect := ModelPreview.bounds_2d(root, targets)
+	var warnings: PackedStringArray = []
+	if rect.size == Vector2.ZERO:
+		warnings.append("No measurable 2D/UI bounds found; framing origin.")
+		rect = Rect2(Vector2.ZERO, Vector2(size))
+	var cam := Camera2D.new()
+	cam.position = rect.get_center()
+	var margin := 1.15
+	var zoom_x := float(size.x) / maxf(rect.size.x * margin, 1.0)
+	var zoom_y := float(size.y) / maxf(rect.size.y * margin, 1.0)
+	var zoom := clampf(minf(zoom_x, zoom_y), 0.05, 8.0)
+	cam.zoom = Vector2.ONE * zoom
+	viewport.add_child(cam)
+	cam.make_current()
+	await tree.process_frame
+	await tree.process_frame
+	var img := viewport.get_texture().get_image()
+	viewport.queue_free()
+	if img == null or img.is_empty():
+		return McpTool.error("Could not read rendered 2D image for %s." % path)
+	var summary := "%s (2D, %dx%d, zoom %.2f, %d scripts stripped, %d nodes hidden)" % [path, size.x, size.y, zoom, stripped, hidden]
+	if not warnings.is_empty():
+		summary += "\nWarning: " + " ".join(warnings)
+	return {
+		"content": [
+			{"type": "text", "text": summary},
+			{"type": "image", "mimeType": "image/png", "data": Marshalls.raw_to_base64(img.save_png_to_buffer())},
+		],
+		"isError": false,
+	}
