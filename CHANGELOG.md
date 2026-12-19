@@ -7,6 +7,13 @@ AnvilMcp's changes. Up to 0.6.7, AnvilMcp was released together with ForgeAgent:
 ### Added
 
 - **Code execution** (`godot.execute`): the agent sends a short, restricted GDScript snippet that calls the godot tools as functions (`godot.scene_tree({…})`), loops over their results and gets back only what it prints and returns. Each call keeps its own permission. With the new `anvil_mcp/tools/code_mode` setting the tool list has only `godot.execute` and `godot.methods`.
+- **`godot.capture_scene`**: renders any 2D, UI or 3D scene off screen in its own `SubViewport` with scripts stripped on the in-memory instance (no gameplay `_ready()` or `@tool` runs, saved scene untouched). Supports `focus`, `hide`, best-angle selection in 3D, contact sheets (`sheet`), and framing warnings without hiding the image.
+- **Scene validation in `godot.validate_scripts`**: when `paths` are provided, also instantiates in memory the scenes referencing each `.gd` script (up to 5 per script, 15 total) to catch attach-time errors.
+- **Custom test runner auto-detection in `godot.run_tests`**: automatically detects `tests/run_tests.gd`, `test/run_tests.gd`, `tests/run_all.gd`, and `test/run_all.gd`, and accepts an explicit `runner` argument.
+
+### Fixed
+
+- **Nested `EditorProgress` frames in MCP server**: defers MCP dispatch while inside a nested `Main::iteration` frame so tools do not re-enter an in-progress `EditorFileSystem` scan.
 
 ## [0.7.0] - 2026-12-14
 
