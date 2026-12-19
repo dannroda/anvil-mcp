@@ -21,6 +21,7 @@ const NativeTest := preload("res://addons/anvil_mcp/common/core/native_test.gd")
 const SupervisorClient := preload("res://addons/anvil_mcp/common/supervisor/supervisor_client.gd")
 const NativeInstall := preload("res://addons/anvil_mcp/common/core/native_install.gd")
 const ExtensionSnapshot := preload("res://addons/anvil_mcp/common/supervisor/extension_snapshot.gd")
+const ReadTools := preload("res://addons/anvil_mcp/mcp/tools/read_tools.gd")
 const I18n := preload("res://addons/anvil_mcp/common/core/i18n.gd")
 
 const CHECKER_SCRIPT := "res://addons/anvil_mcp/mcp/tools/script_checker.gd"
@@ -583,7 +584,7 @@ static func scenes_using_scripts(scripts: PackedStringArray, root: String = "res
 		if result.size() >= max_total:
 			break
 		for descriptor: String in ResourceLoader.get_dependencies(scene_path):
-			var dep := _dependency_path(descriptor)
+			var dep := ReadTools._dependency_path(descriptor)
 			if wanted.has(dep) and int(wanted[dep]) < max_per_script:
 				wanted[dep] = int(wanted[dep]) + 1
 				result.append("scene:%s|%s" % [scene_path, dep])
@@ -603,18 +604,6 @@ static func _collect_scenes_under(root: String, out: PackedStringArray) -> void:
 	for dir: String in DirAccess.get_directories_at(root):
 		if not dir.begins_with("."):
 			_collect_scenes_under(root.path_join(dir), out)
-
-
-static func _dependency_path(descriptor: String) -> String:
-	var fallback := ""
-	for part: String in descriptor.split("::", false):
-		if part.begins_with("uid://"):
-			var id := ResourceUID.text_to_id(part)
-			if id != ResourceUID.INVALID_ID and ResourceUID.has_id(id):
-				return ResourceUID.get_id_path(id)
-		elif part.begins_with("res://") and fallback.is_empty():
-			fallback = part
-	return fallback
 
 
 ## Corre el checker en un proceso aparte. Devuelve `{error, results: {path: {ok, errors[]}}}`.
