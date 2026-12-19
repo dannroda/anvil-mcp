@@ -25,6 +25,9 @@ const I18n := preload("res://addons/anvil_mcp/common/core/i18n.gd")
 
 const CHECKER_SCRIPT := "res://addons/anvil_mcp/mcp/tools/script_checker.gd"
 const MAX_SCRIPTS := 400
+## Con `paths`, escenas que usan cada script que se instancian en memoria (m14-10).
+const MAX_SCENES_PER_SCRIPT := 5
+const MAX_VALIDATION_SCENES := 15
 const CHECK_TIMEOUT_S := 60.0
 ## Margen para que lleguen las últimas líneas de stderr después del exit.
 const STDERR_GRACE_S := 0.3
@@ -77,7 +80,7 @@ func tools() -> Array:
 			"seconds": {"type": "number", "description": "How long to wait at most (default %d, max. %d)" % [WAIT_DEFAULT_S, WAIT_MAX_S]}},
 			[], _editor_wait),
 		McpTool.create("validate_scripts", diagnostics,
-			"Parses GDScript scripts in a separate process and compiles C# with dotnet build, and returns the errors by file and line. Without `paths`, all the project's .gd files (and its C#, if it has a .csproj).",
+			"Parses GDScript scripts in a separate process and compiles C# with dotnet build, and returns the errors by file and line. With `paths`, also instantiates in memory (without adding to the tree or saving) the scenes that use each .gd script, up to %d per script and %d total, to catch attach-time errors. Without `paths`, validates all the project's .gd files (and its C#, if it has a .csproj) without loading scenes." % [MAX_SCENES_PER_SCRIPT, MAX_VALIDATION_SCENES],
 			{"paths": {"type": "array", "items": {"type": "string"}, "description": "res://…gd or res://…cs paths"}},
 			[], _validate_scripts),
 		McpTool.create("capture_editor_viewport", diagnostics,
@@ -472,10 +475,13 @@ func _validate_scripts(args: Dictionary) -> Dictionary:
 	var truncated := paths.size() > MAX_SCRIPTS
 	if truncated:
 		paths = paths.slice(0, MAX_SCRIPTS)
-	var report: Dictionary = await check_scripts(paths) if not paths.is_empty() else {"error": "", "results": {}}
+	var scene_entries: PackedStringArray = scenes_using_scripts(paths) if explicit and not paths.is_empty() else PackedStringArray()
+	var checked_entries := paths.duplicate()
+	checked_entries.append_array(scene_entries)
+	var report: Dictionary = await check_scripts(checked_entries) if not checked_entries.is_empty() else {"error": "", "results": {}}
 	if not report.error.is_empty():
 		return McpTool.error(report.error)
-	var lines := failure_lines(paths, report)
+	var lines := failure_lines(checked_entries, report)
 	if not csharp.is_empty() or whole_csharp:
 		if csproj.is_empty():
 			return McpTool.error("This project has no .csproj, so its C# can't be compiled: create it in the editor with Project → Tools → C# → Create C# solution.")
@@ -495,6 +501,8 @@ func _validate_scripts(args: Dictionary) -> Dictionary:
 	var failed: int = Array(lines).filter(func(line: String) -> bool: return line.begins_with("✗ ")).size()
 	lines.append_array(notes)
 	var header := "%d scripts validated · %d with errors" % [paths.size(), failed]
+	if not scene_entries.is_empty():
+		header = "%d scripts, %d scene instances validated · %d with errors" % [paths.size(), scene_entries.size(), failed]
 	if truncated:
 		header += " (validated the first %d; pass `paths` for the rest)" % MAX_SCRIPTS
 	if failed == 0:
@@ -540,19 +548,73 @@ static func scripts_modified_since(root: String, since_unix: int) -> PackedStrin
 	return result
 
 
-## Una línea «✗ ruta» por script que no parsea, con sus errores debajo.
+## Una línea «✗ ruta» por script que no parsea (o escena + script que no instancia), con sus errores debajo.
 static func failure_lines(paths: PackedStringArray, report: Dictionary) -> PackedStringArray:
 	var lines: PackedStringArray = []
 	for path: String in paths:
 		var result: Dictionary = report.results.get(path, {"ok": false, "errors": []})
 		if result.ok and result.errors.is_empty():
 			continue
-		lines.append("✗ %s" % path)
+		if path.begins_with("scene:"):
+			var pair := path.trim_prefix("scene:")
+			lines.append("✗ %s (using %s)" % [pair.get_slice("|", 0), pair.get_slice("|", 1)])
+		else:
+			lines.append("✗ %s" % path)
 		for error: String in result.errors:
 			lines.append("  " + error)
 		if result.errors.is_empty():
 			lines.append("  could not be loaded (no details)")
 	return lines
+
+
+## Escenas (.tscn/.scn) bajo `root` que referencian alguno de los `scripts`, como `scene:<escena>|<script>`
+## (con tope por script y total, m14-10).
+static func scenes_using_scripts(scripts: PackedStringArray, root: String = "res://", max_per_script: int = MAX_SCENES_PER_SCRIPT, max_total: int = MAX_VALIDATION_SCENES) -> PackedStringArray:
+	var result: PackedStringArray = []
+	if scripts.is_empty() or max_per_script <= 0 or max_total <= 0:
+		return result
+	var wanted := {}
+	for script_path: String in scripts:
+		wanted[script_path] = 0
+	var scenes: PackedStringArray = []
+	_collect_scenes_under(root, scenes)
+	scenes.sort()
+	for scene_path: String in scenes:
+		if result.size() >= max_total:
+			break
+		for descriptor: String in ResourceLoader.get_dependencies(scene_path):
+			var dep := _dependency_path(descriptor)
+			if wanted.has(dep) and int(wanted[dep]) < max_per_script:
+				wanted[dep] = int(wanted[dep]) + 1
+				result.append("scene:%s|%s" % [scene_path, dep])
+				if result.size() >= max_total:
+					break
+	return result
+
+
+static func _collect_scenes_under(root: String, out: PackedStringArray) -> void:
+	if ProtectedPaths.in_harness(root.trim_suffix("/")):
+		return
+	if FileAccess.file_exists(root.path_join(".gdignore")):
+		return
+	for file: String in DirAccess.get_files_at(root):
+		if file.ends_with(".tscn") or file.ends_with(".scn"):
+			out.append(root.path_join(file))
+	for dir: String in DirAccess.get_directories_at(root):
+		if not dir.begins_with("."):
+			_collect_scenes_under(root.path_join(dir), out)
+
+
+static func _dependency_path(descriptor: String) -> String:
+	var fallback := ""
+	for part: String in descriptor.split("::", false):
+		if part.begins_with("uid://"):
+			var id := ResourceUID.text_to_id(part)
+			if id != ResourceUID.INVALID_ID and ResourceUID.has_id(id):
+				return ResourceUID.get_id_path(id)
+		elif part.begins_with("res://") and fallback.is_empty():
+			fallback = part
+	return fallback
 
 
 ## Corre el checker en un proceso aparte. Devuelve `{error, results: {path: {ok, errors[]}}}`.
@@ -606,12 +668,13 @@ static func parse_checker_output(lines: PackedStringArray) -> Dictionary:
 		if line.begins_with("at:") and not pending_message.is_empty():
 			var location := ErrorCollector._parse_location(line)
 			var file: String = location[0]
-			if file.begins_with("res://") and not pending_message.begins_with("Failed to load script"):
-				if not results.has(file):
-					results[file] = {"ok": false, "errors": []}
+			var target := current if current.begins_with("scene:") else file
+			if (target.begins_with("res://") or target.begins_with("scene:")) and not pending_message.begins_with("Failed to load script"):
+				if not results.has(target):
+					results[target] = {"ok": false, "errors": []}
 				var entry := "line %d: %s" % [location[1], pending_message] if int(location[1]) > 0 else pending_message
-				if not entry in results[file].errors:
-					results[file].errors.append(entry)
+				if not entry in results[target].errors:
+					results[target].errors.append(entry)
 			pending_message = ""
 	return results
 
