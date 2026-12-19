@@ -832,7 +832,8 @@ func _wait_import(tool_name: String) -> String:
 		return ""
 	var filesystem := EditorInterface.get_resource_filesystem()
 	var deadline := Time.get_ticks_msec() + IMPORT_WAIT_S * 1000
-	while filesystem.is_scanning() and Time.get_ticks_msec() < deadline and is_inside_tree():
+	# Un await que retoma en un frame anidado (m13-43) ve is_scanning() en false con el scan sin cerrar.
+	while (filesystem.is_scanning() or server.in_nested_frame()) and Time.get_ticks_msec() < deadline and is_inside_tree():
 		await get_tree().process_frame
 	if not is_inside_tree():
 		return "AnvilMcp stopped while waiting for asset import."

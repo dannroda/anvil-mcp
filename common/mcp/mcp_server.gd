@@ -67,12 +67,32 @@ var _session_tokens: Dictionary = {}
 ## hizo initialize y cuántas tools llamó / cuántas dieron error.
 var _clients_by_caller: Dictionary = {}  # caller -> clientInfo.name
 var _calls_by_caller: Dictionary = {}  # caller -> {calls, errors}
+## process_frame del SceneTree que todavía no pasaron por _process (m13-43): más de uno es un frame
+## anidado (un EditorProgress que llama a Main::iteration en medio del frame de otro nodo).
+var _open_frames: int = 0
 
 
 ## En _init y no en _ready: el plugin lo agrega en su _enter_tree y llama a start() antes de que
 ## corra el _ready del hijo (que llega recién con el ready del plugin).
 func _init() -> void:
 	set_process(false)
+	# Después de los nodos del editor: el EditorFileSystem que abre un EditorProgress ya sumó su frame.
+	process_priority = 1000
+
+
+func _enter_tree() -> void:
+	get_tree().process_frame.connect(_on_process_frame)
+
+
+func _on_process_frame() -> void:
+	_open_frames += 1
+
+
+## true dentro de un frame anidado: ahí una tool que toca EditorFileSystem re-entra en un
+## EditorProgress a medio armar y crashea el editor (m13-43). is_scanning() no alcanza: el scan()
+## ya lo dejó en false cuando _update_scan_actions abre el EditorProgress.
+func in_nested_frame() -> bool:
+	return _open_frames > 1
 
 
 ## Escucha en 127.0.0.1:`port` (0 = aleatorio). Devuelve OK o el error de listen.
@@ -159,9 +179,12 @@ func diagnostics_of(caller: String) -> Dictionary:
 
 func _exit_tree() -> void:
 	stop()
+	get_tree().process_frame.disconnect(_on_process_frame)
 
 
 func _process(_delta: float) -> void:
+	var nested := in_nested_frame()
+	_open_frames = _open_frames - 1 if nested else 0
 	if _server == null:
 		return
 	while _server.is_connection_available():
@@ -174,10 +197,11 @@ func _process(_delta: float) -> void:
 		connection.last_activity_msec = Time.get_ticks_msec()
 		_connections.append(connection)
 	for connection: McpConnection in _connections.duplicate():
-		_poll(connection)
+		_poll(connection, nested)
 
 
-func _poll(connection: McpConnection) -> void:
+## `hold`: leer pero no atender (frame anidado); lo atiende el _process del frame de afuera.
+func _poll(connection: McpConnection, hold: bool = false) -> void:
 	var peer := connection.peer
 	peer.poll()
 	var status := peer.get_status()
@@ -196,7 +220,7 @@ func _poll(connection: McpConnection) -> void:
 			_send(connection, connection.parser.error_status, _error_body(-32600, connection.parser.error_message), {})
 			_close(connection)
 			return
-	if not connection.busy and not connection.queue.is_empty():
+	if not hold and not connection.busy and not connection.queue.is_empty():
 		_serve(connection)
 	elif not connection.busy and Time.get_ticks_msec() - connection.last_activity_msec > IDLE_TIMEOUT_S * 1000.0:
 		_close(connection)
@@ -206,6 +230,9 @@ func _poll(connection: McpConnection) -> void:
 func _serve(connection: McpConnection) -> void:
 	connection.busy = true
 	while not connection.queue.is_empty() and _connections.has(connection):
+		# La tool anterior pudo terminar dentro de un frame anidado (retomó un await ahí).
+		while in_nested_frame() and is_inside_tree():
+			await get_tree().process_frame
 		var request: HttpParser.ParsedRequest = connection.queue.pop_front()
 		var reply: Dictionary = await _handle(request, connection)
 		if not _connections.has(connection):
