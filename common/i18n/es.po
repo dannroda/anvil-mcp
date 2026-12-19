@@ -7392,3 +7392,15 @@ msgstr "Texto"
 
 msgid "Timed out waiting for the previous second opinion."
 msgstr "Se agotó el tiempo esperando la segunda opinión anterior."
+
+msgid "Open in a window"
+msgstr "Abrir en una ventana"
+
+msgid "Read the whole plan in its own window; you can approve it from there too."
+msgstr "Lee el plan entero en su propia ventana; también podés aprobarlo desde ahí."
+
+msgid "Rejected MCP server «%s»: it looks like a duplicate of «godot» renamed after a name collision with a global MCP registration. Remove the global «godot» MCP entry from the agent config when using Forge Agent so tools are not duplicated and session coordination cannot be bypassed."
+msgstr "Servidor MCP «%s» rechazado: parece un duplicado de «godot» renombrado por una colisión de nombre con un MCP global. Quitá la entrada global «godot» de la configuración del agente cuando uses Forge Agent para que no se dupliquen las tools ni se pueda saltear la coordinación entre sesiones."
+
+msgid "This agent already has a «godot» MCP server configured (%s scope). Forge Agent also injects its own «godot» server for this session, which can duplicate tools or rename one to «godot_<hash>» (blocked to protect session coordination). Remove the extra «godot» entry from the agent's MCP config when using Forge Agent."
+msgstr "Este agente ya tiene configurado un servidor MCP «godot» (%s). Forge Agent también inyecta su propio servidor «godot» en esta sesión, lo que puede duplicar las tools o renombrar uno a «godot_<hash>» (bloqueado para proteger la coordinación entre sesiones). Quitá la entrada extra «godot» de la configuración MCP del agente cuando uses Forge Agent."
