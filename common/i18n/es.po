@@ -7404,3 +7404,6 @@ msgstr "Servidor MCP «%s» rechazado: parece un duplicado de «godot» renombra
 
 msgid "This agent already has a «godot» MCP server configured (%s scope). Forge Agent also injects its own «godot» server for this session, which can duplicate tools or rename one to «godot_<hash>» (blocked to protect session coordination). Remove the extra «godot» entry from the agent's MCP config when using Forge Agent."
 msgstr "Este agente ya tiene configurado un servidor MCP «godot» (%s). Forge Agent también inyecta su propio servidor «godot» en esta sesión, lo que puede duplicar las tools o renombrar uno a «godot_<hash>» (bloqueado para proteger la coordinación entre sesiones). Quitá la entrada extra «godot» de la configuración MCP del agente cuando uses Forge Agent."
+
+msgid "Click to refresh quota"
+msgstr "Clic para actualizar la cuota"
