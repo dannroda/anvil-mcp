@@ -16,6 +16,8 @@ const COMMAND := "command"
 const GUT_SCRIPT := "res://addons/gut/gut_cmdln.gd"
 const GUT_CONFIG := "res://.gutconfig.json"
 const GDUNIT_SCRIPT := "res://addons/gdUnit4/bin/GdUnitCmdTool.gd"
+## Runners propios habituales (m16-30): se autodetectan y corren sin shell ni configuración previa.
+const CUSTOM_RUNNERS: PackedStringArray = ["res://tests/run_tests.gd", "res://test/run_tests.gd", "res://tests/run_all.gd", "res://test/run_all.gd"]
 ## Carpetas de tests de siempre, para GUT sin .gutconfig.json y para gdUnit4 sin `paths`.
 const DEFAULT_DIRS: PackedStringArray = ["res://test", "res://tests"]
 ## En el comando de un runner propio: los `paths` tal cual (res://, separados por comas), solo los
@@ -50,7 +52,20 @@ static func detect(checks: Array, exists: Callable) -> Dictionary:
 		return {"framework": GUT, "command": "{godot} --headless --path {project} -s %s -gexit" % GUT_SCRIPT, "check_name": "", "needs_approval": false}
 	if exists.call(GDUNIT_SCRIPT):
 		return {"framework": GDUNIT, "command": "{godot} --headless --path {project} -s %s --ignoreHeadlessMode" % GDUNIT_SCRIPT, "check_name": "", "needs_approval": false}
-	return {"error": "This project has no test runner the harness knows: neither GUT (%s) nor gdUnit4 (%s) is installed, and no project check is marked for godot.run_tests. The user can add one in Settings → After each turn → Project checks after each turn (a command with {godot}, {project} and, to run only some tests, {paths}, {files} or {test}) and tick «godot.run_tests»." % [GUT_SCRIPT.get_base_dir(), GDUNIT_SCRIPT.get_base_dir().get_base_dir()]}
+	for script: String in CUSTOM_RUNNERS:
+		if exists.call(script):
+			return custom_runner(script)
+	return {"error": "This project has no test runner the harness knows: neither GUT (%s), gdUnit4 (%s), nor a custom runner (%s) is installed, and no project check is marked for godot.run_tests. The user can add one in Settings → After each turn → Project checks after each turn (a command with {godot}, {project} and, to run only some tests, {paths}, {files} or {test}) and tick «godot.run_tests»." % [GUT_SCRIPT.get_base_dir(), GDUNIT_SCRIPT.get_base_dir().get_base_dir(), ", ".join(CUSTOM_RUNNERS)]}
+
+
+## Runner propio explícito (`res://tests/*.gd` o `res://test/*.gd`, m16-30).
+static func custom_runner(script_path: String) -> Dictionary:
+	var path := script_path.strip_edges()
+	if not path.begins_with("res://"):
+		path = "res://" + path.trim_prefix("/")
+	if not path.ends_with(".gd") or not (path.begins_with("res://tests/") or path.begins_with("res://test/")):
+		return {"error": "`runner` must be a res://test/…gd or res://tests/…gd script."}
+	return {"framework": COMMAND, "command": "{godot} --headless --path {project} -s %s -- {test}" % path, "check_name": "", "needs_approval": false}
 
 
 ## `{program, args, error, notes}` para correr `runner` con `paths` (res://) y `test` (parte del nombre
@@ -157,6 +172,8 @@ static func _custom_args(args: PackedStringArray, paths: PackedStringArray, test
 			expanded = expanded.replace(placeholder, values[placeholder])
 		if keep:
 			result.append(expanded)
+	if not result.is_empty() and result[result.size() - 1] == "--":
+		result.remove_at(result.size() - 1)
 	return result
 
 

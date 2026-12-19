@@ -39,10 +39,11 @@ var _running: bool = false
 func tools() -> Array:
 	return [
 		McpTool.enveloped(McpTool.create("run_tests", ToolGroups.GROUP_RUN,
-			"Runs the project's tests in a separate headless Godot process, with this editor's binary, and returns how many passed and each failure with its file:line and message. Use it instead of running Godot from the shell to test. It uses GUT or gdUnit4 if the project has them, or the check the project marked for it in its settings. Run only the tests you're working on with `paths` (and `test`), and the whole suite before finishing.",
+			"Runs the project's tests in a separate headless Godot process, with this editor's binary (no shell, no shell permission prompt), and returns how many passed and each failure with its file:line and message. Use it instead of running Godot from the shell to test. It uses GUT, gdUnit4, a custom runner (res://tests/run_tests.gd, res://tests/run_all.gd, etc.), or the check the project marked for it in its settings. You can also pass `runner` explicitly for a res://test(s)/*.gd script. Run only the tests you're working on with `paths` (and `test`), and the whole suite before finishing.",
 			{
 				"paths": {"type": "array", "items": {"type": "string"}, "description": "Test scripts or folders to run (res://…; default: all the tests)"},
-				"test": {"type": "string", "description": "Run only the tests whose name contains this text (GUT and project commands with {test})"},
+				"test": {"type": "string", "description": "Run only the tests whose name contains this text (GUT, custom runners, and project commands with {test})"},
+				"runner": {"type": "string", "description": "Optional custom test runner script under res://test/ or res://tests/ (e.g. res://tests/run_tests.gd)"},
 				"timeout_s": {"type": "integer", "description": "Stop the run after this many seconds (default %d, max. %d)" % [DEFAULT_TIMEOUT_S, MAX_TIMEOUT_S]},
 			}, [], _run_tests), McpTool.ENVELOPE_PARTS),
 	]
@@ -61,7 +62,16 @@ func _run_tests(args: Dictionary) -> Dictionary:
 		return McpTool.error("Tests are already running (from this or another agent session): wait for them to finish and try again.")
 	_running = true
 	var exists := func(path: String) -> bool: return FileAccess.file_exists(path) or DirAccess.dir_exists_absolute(path)
-	var runner := TestRunner.detect(checks.call() if checks.is_valid() else [], exists)
+	var runner_arg := McpTool.str_arg(args, "runner").strip_edges()
+	var runner: Dictionary
+	if not runner_arg.is_empty():
+		runner = TestRunner.custom_runner(runner_arg)
+		if not runner.has("error"):
+			var script_path := runner_arg if runner_arg.begins_with("res://") else "res://" + runner_arg.trim_prefix("/")
+			if not exists.call(script_path):
+				runner = {"error": "%s doesn't exist." % script_path}
+	else:
+		runner = TestRunner.detect(checks.call() if checks.is_valid() else [], exists)
 	if runner.has("error"):
 		_running = false
 		return McpTool.error(str(runner.error))
