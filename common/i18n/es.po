@@ -7411,6 +7411,9 @@ msgstr "Este agente ya tiene configurado un servidor MCP «godot» (%s). Forge A
 msgid "Click to refresh quota"
 msgstr "Clic para actualizar la cuota"
 
+msgid "Refreshing quota…"
+msgstr "Actualizando la cuota…"
+
 msgid "Renders a 2D, UI or 3D scene off screen"
 msgstr "Renderiza una escena 2D, UI o 3D fuera de pantalla"
 
