@@ -7416,3 +7416,15 @@ msgstr "Renderiza una escena 2D, UI o 3D fuera de pantalla"
 
 msgid "Capture scene"
 msgstr "Capturar escena"
+
+msgid "Reopen the agent tabs"
+msgstr "Reabrir las pestañas del agente"
+
+msgid "Reopen"
+msgstr "Reabrir"
+
+msgid "Not now"
+msgstr "Ahora no"
+
+msgid "The editor closed unexpectedly with %d agent tabs open. Reopen them with their sessions?"
+msgstr "El editor se cerró de forma inesperada con %d pestañas del agente abiertas. ¿Reabrirlas con sus sesiones?"
