@@ -867,6 +867,9 @@ msgstr "Modo"
 msgid "Model"
 msgstr "Modelo"
 
+msgid "Effort"
+msgstr "Esfuerzo"
+
 msgid "Multi-line suggestions"
 msgstr "Sugerencias de varias líneas"
 
