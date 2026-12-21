@@ -3061,9 +3061,6 @@ msgstr "el árbol de nodos del juego en marcha"
 msgid "the API reference of a class"
 msgstr "la referencia de la API de una clase"
 
-msgid "New session in a separate copy (git worktree)"
-msgstr "Sesión nueva en una copia aparte (git worktree)"
-
 msgid "The agent works in a copy of the project on a new branch, outside the project folder, without touching the open editor. When you close its tab you choose whether to apply its changes to the project."
 msgstr "El agente trabaja en una copia del proyecto en una rama nueva, fuera de la carpeta del proyecto, sin tocar el editor abierto. Al cerrar su pestaña elegís si aplicar sus cambios al proyecto."
 
@@ -3399,14 +3396,8 @@ msgstr "○ %s · falta iniciar sesión"
 msgid "Starts a new conversation in this tab."
 msgstr "Empieza una conversación nueva en esta pestaña."
 
-msgid "New tab"
-msgstr "Pestaña nueva"
-
 msgid "New tab in a separate copy (git worktree)"
 msgstr "Pestaña nueva en una copia aparte (git worktree)"
-
-msgid "New session or new tab"
-msgstr "Sesión nueva o pestaña nueva"
 
 msgid "Click to choose the agent"
 msgstr "Clic para elegir el agente"
@@ -6262,9 +6253,6 @@ msgstr "Pasar a %s"
 
 msgid "Stay in %s"
 msgstr "Quedarse en %s"
-
-msgid "Main session: it can't be closed. Review marks and Remote Control use it. To start over: + → New session."
-msgstr "Sesión principal: no se puede cerrar. La usan las marcas de Revisar y Remote Control. Para empezar de cero: + → Nueva sesión."
 
 msgid "The agent wants to restart the editor: %s"
 msgstr "El agente quiere reiniciar el editor: %s"
