@@ -6495,6 +6495,9 @@ msgstr "Lo manda ya: el agente lo recibe en el turno en que está trabajando, si
 msgid "Sends it now: stops the agent's current turn first"
 msgstr "Lo manda ya: primero corta el turno actual del agente"
 
+msgid "Runs first when the current turn ends: a command needs a turn of its own, and this doesn't stop the agent"
+msgstr "Sale primero cuando termine el turno actual: un comando necesita un turno propio, y esto no corta al agente"
+
 msgid "Sends it now, ahead of the others"
 msgstr "Lo manda ya, antes que los demás"
 
