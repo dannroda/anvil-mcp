@@ -73,6 +73,10 @@ func _execute(args: Dictionary) -> Dictionary:
 	if script.reload() != OK:
 		OS.remove_logger(errors)
 		return McpTool.error("The code does not compile; nothing ran.\n%s" % "\n".join(errors.lines))
+	# Al guardar una escena, el editor guarda también los recursos editados con ruta res:// y recarga
+	# los scripts que guarda: recargaría este mientras corre, y el editor se cae.
+	if Engine.is_editor_hint():
+		EditorInterface.set_object_edited(script, false)
 	var instance: Object = script.new()
 	instance.set(&"_call", func(tool_name: String, tool_args: Dictionary) -> Dictionary:
 		return await registry.call(&"call_tool", tool_name, tool_args, caller, true))
