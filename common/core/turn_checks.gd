@@ -211,6 +211,27 @@ static func run(check: Dictionary, godot_path: String, project_dir: String) -> D
 	return result
 
 
+## Lo que va dando el proceso de run_process. Métodos y no lambdas: si el editor se cierra con
+## run_process esperando, Godot 4.7 libera sus lambdas después que su script y se cae al salir
+## (godotengine/godot#122532, arreglado en 4.8).
+class ProcessOutput:
+	extends RefCounted
+	var lines: PackedStringArray = []
+	var chunks: Array[PackedByteArray] = []
+	var exited: bool = false
+	var code: int = 0
+
+	func add_line(line: String) -> void:
+		lines.append(line)
+
+	func add_chunk(data: PackedByteArray) -> void:
+		chunks.append(data)
+
+	func finish(exit_code: int) -> void:
+		exited = true
+		code = exit_code
+
+
 ## Corre `how` (`{program, args}`) hasta `timeout_s` y devuelve `{launched, code, output, lines, timed_out}`;
 ## la salida es la cola (tail) de stdout y stderr juntos. También lo usan los hooks (m11-24), que
 ## reciben el proceso en `on_started` para pararlo si el plugin se cierra antes de que termine.
@@ -218,17 +239,13 @@ static func run_process(how: Dictionary, timeout_s: float, env: Dictionary = {},
 	var result := {"launched": false, "code": -1, "output": "", "lines": PackedStringArray(), "raw": "", "timed_out": false}
 	var process := AgentProcess.new()
 	process.raw_mode = raw
-	var lines: PackedStringArray = []
-	var chunks: Array[PackedByteArray] = []
-	var state := {"exited": false, "code": 0}
+	var got := ProcessOutput.new()
 	if raw:
-		process.output_received.connect(func(data: PackedByteArray) -> void: chunks.append(data))
+		process.output_received.connect(got.add_chunk)
 	else:
-		process.line_received.connect(func(line: String) -> void: lines.append(line))
-		process.stderr_received.connect(func(line: String) -> void: lines.append(line))
-	process.exited.connect(func(code: int) -> void:
-		state.exited = true
-		state.code = code)
+		process.line_received.connect(got.add_line)
+		process.stderr_received.connect(got.add_line)
+	process.exited.connect(got.finish)
 	if not process.start(str(how.program), how.args, env):
 		result.output = "Could not launch %s: %s" % [how.program, process.last_error()]
 		return result
@@ -237,26 +254,26 @@ static func run_process(how: Dictionary, timeout_s: float, env: Dictionary = {},
 		on_started.call(process)
 	var tree := Engine.get_main_loop() as SceneTree
 	var deadline := Time.get_ticks_msec() + int(timeout_s * 1000.0)
-	while not state.exited and process.pid() > 0 and Time.get_ticks_msec() < deadline:
+	while not got.exited and process.pid() > 0 and Time.get_ticks_msec() < deadline:
 		await tree.process_frame
-	if not state.exited:
+	if not got.exited:
 		var was_stopped := process.pid() <= 0
 		process.stop()
 		result.timed_out = not was_stopped
-		result.lines = lines
-		result.output = tail(lines) + ("" if was_stopped else "\n(stopped after %d s)" % int(timeout_s))
+		result.lines = got.lines
+		result.output = tail(got.lines) + ("" if was_stopped else "\n(stopped after %d s)" % int(timeout_s))
 		return result
 	if grace_s > 0.0:
 		await tree.create_timer(grace_s).timeout
 	process.stop()
-	result.code = int(state.code)
-	result.lines = lines
+	result.code = got.code
+	result.lines = got.lines
 	if raw:
 		var joined := PackedByteArray()
-		for chunk: PackedByteArray in chunks:
+		for chunk: PackedByteArray in got.chunks:
 			joined.append_array(chunk)
 		result.raw = joined.get_string_from_utf8()
-	result.output = tail(lines)
+	result.output = tail(got.lines)
 	return result
 
 

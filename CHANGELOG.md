@@ -4,6 +4,10 @@ AnvilMcp's changes. Up to 0.6.7, AnvilMcp was released together with ForgeAgent:
 
 ## [Unreleased]
 
+### Fixed
+
+- **Closing Godot 4.7 while a command the tools launched was still running could crash it**: the editor freed that command's callbacks after their script and aborted on exit (a Godot bug, fixed in 4.8).
+
 ## [0.8.0] - 2026-12-19
 
 ### Added
