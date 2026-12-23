@@ -3402,6 +3402,9 @@ msgstr "Pestaña nueva en una copia aparte (git worktree)"
 msgid "Click to choose the agent"
 msgstr "Clic para elegir el agente"
 
+msgid "You can change the agent when the turn ends."
+msgstr "Podés cambiar el agente cuando termine el turno."
+
 msgid "Manage agents…"
 msgstr "Administrar agentes…"
 
