@@ -4,6 +4,8 @@ AnvilMcp's changes. Up to 0.6.7, AnvilMcp was released together with ForgeAgent:
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-23
+
 ### Changed
 
 - **Spanish translation** for the new agent selector message in ForgeAgent.
