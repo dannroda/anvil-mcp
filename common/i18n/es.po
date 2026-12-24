@@ -852,6 +852,12 @@ msgstr "Máximo de tokens"
 msgid "MCP servers"
 msgstr "Servidores MCP"
 
+msgid "MCP servers…"
+msgstr "Servidores MCP…"
+
+msgid "The MCP servers the agent has, with their status. You can add others there."
+msgstr "Los servidores MCP que tiene el agente, con su estado. Ahí también podés agregar otros."
+
 msgid "MCP token regenerated: the godot.* tools reach new sessions."
 msgstr "Token MCP regenerado: las tools godot.* llegan a las sesiones nuevas."
 
@@ -2307,9 +2313,6 @@ msgstr "Todavía no hay otros servidores."
 msgid "Off: the server stays on the list but the agent doesn't get it."
 msgstr "Apagado: el servidor queda en la lista pero el agente no lo recibe."
 
-msgid "Extensions: plugins, marketplaces and MCP servers"
-msgstr "Extensiones: plugins, marketplaces y servidores MCP"
-
 msgid "User"
 msgstr "Usuario"
 
@@ -3408,11 +3411,17 @@ msgstr "Podés cambiar el agente cuando termine el turno."
 msgid "Manage agents…"
 msgstr "Administrar agentes…"
 
-msgid "Extensions…"
-msgstr "Extensiones…"
-
 msgid "Settings…"
 msgstr "Ajustes…"
+
+msgid "Settings and extensions…"
+msgstr "Ajustes y extensiones…"
+
+msgid "Settings and extensions"
+msgstr "Ajustes y extensiones"
+
+msgid "Save or cancel your changes first."
+msgstr "Primero guardá o cancelá los cambios."
 
 msgid "Remote Control"
 msgstr "Remote Control"
@@ -6560,18 +6569,6 @@ msgstr "Se guarda en los ajustes del editor de esta máquina: vale para todos lo
 
 msgid "«%s» can't be used: pick a visible folder inside the project, outside addons/forge_agent."
 msgstr "«%s» no sirve: elegí una carpeta visible dentro del proyecto, fuera de addons/forge_agent."
-
-msgid "Discard changes"
-msgstr "Descartar cambios"
-
-msgid "Save servers"
-msgstr "Guardar servidores"
-
-msgid "They apply from the next session."
-msgstr "Se aplican desde la próxima sesión."
-
-msgid "Saved. They apply from the next session."
-msgstr "Guardados. Se aplican desde la próxima sesión."
 
 msgid "Change folder…"
 msgstr "Cambiar carpeta…"
